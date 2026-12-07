@@ -17,7 +17,7 @@ if (!in_array($active_tab, array('banner', 'photos', 'bing'), true)) {
                 <span class="dashicons dashicons-images-alt2 wp-pw-header-icon"></span>
                 <span><?php echo esc_html(wp_photo_wall_text('photo_wall_settings')); ?></span>
             </h1>
-            <span class="wp-pw-version-tag">v<?php echo WP_PHOTO_WALL_VERSION; ?></span>
+            <span class="wp-pw-version-tag">v<?php echo esc_html(WP_PHOTO_WALL_VERSION); ?></span>
         </div>
         <div class="wp-pw-header-right">
             <button type="button" class="button wp-pw-btn-subtle" id="wp-pw-help-btn">
@@ -188,6 +188,18 @@ if (!in_array($active_tab, array('banner', 'photos', 'bing'), true)) {
                                     <input class="wp-pw-input-text" type="text" name="wp_photo_wall_download_text" id="wp_photo_wall_download_text" maxlength="60"
                                         value="<?php echo esc_attr(get_option('wp_photo_wall_download_text', '')); ?>" placeholder="<?php echo esc_attr(wp_photo_wall_text('download_all')); ?>">
                                     <span class="wp-pw-setting-desc">自定义下载按钮的显示文字，留空则默认显示「<?php echo esc_html(wp_photo_wall_text('download_all')); ?>」。</span>
+                                </div>
+                            </div>
+
+                            <!-- External Thumbnail Suffix Option -->
+                            <div class="wp-pw-setting-item">
+                                <label for="wp_photo_wall_external_thumb_suffix" class="wp-pw-setting-label">
+                                    <strong>外链缩略图后缀</strong>
+                                </label>
+                                <div class="wp-pw-input-with-hint">
+                                    <input class="wp-pw-input-text code" type="text" name="wp_photo_wall_external_thumb_suffix" id="wp_photo_wall_external_thumb_suffix" maxlength="120"
+                                        value="<?php echo esc_attr(get_option('wp_photo_wall_external_thumb_suffix', '')); ?>" placeholder="?x-oss-process=image/resize,w_600">
+                                    <span class="wp-pw-setting-desc">可选。为外链图片在瀑布流/网格中自动追加缩略图处理参数（如 OSS/COS 样式后缀），留空则直接加载原图；若缩略图加载失败会自动回退原图。</span>
                                 </div>
                             </div>
 

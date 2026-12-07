@@ -25,7 +25,7 @@ function wp_photo_wall_sanitize_groups($groups)
 }
 
 /** Normalize gallery items and keep only fields the plugin understands. */
-function wp_photo_wall_sanitize_items($items, $groups)
+function wp_photo_wall_sanitize_items($items, $groups, $verify_attachments = true)
 {
     if (!is_array($items)) return array();
     $valid_groups = array_fill_keys(wp_list_pluck($groups, 'id'), true);
@@ -37,7 +37,7 @@ function wp_photo_wall_sanitize_items($items, $groups)
         if ($group_id !== 'uncategorized' && !isset($valid_groups[$group_id])) $group_id = 'uncategorized';
         if (isset($item['type']) && $item['type'] === 'local') {
             $id = isset($item['id']) ? absint($item['id']) : 0;
-            if ($id && wp_attachment_is_image($id)) $clean[] = array('type' => 'local', 'id' => $id, 'group_id' => $group_id);
+            if ($id && (!$verify_attachments || wp_attachment_is_image($id))) $clean[] = array('type' => 'local', 'id' => $id, 'group_id' => $group_id);
         } elseif (isset($item['type']) && $item['type'] === 'external') {
             $url = isset($item['url']) ? esc_url_raw($item['url'], array('http', 'https')) : '';
             if ($url && strlen($url) <= 2048 && wp_http_validate_url($url)) $clean[] = array('type' => 'external', 'url' => $url, 'group_id' => $group_id);
@@ -68,7 +68,7 @@ function wp_photo_wall_get_items($groups = null)
     if (!is_array($items) || !$items) {
         $items = array_filter(array_map('absint', explode(',', (string) get_option('photo_wall_ids', ''))));
     }
-    return wp_photo_wall_sanitize_items($items, $groups);
+    return wp_photo_wall_sanitize_items($items, $groups, false);
 }
 
 /**
@@ -77,6 +77,10 @@ function wp_photo_wall_get_items($groups = null)
 function wp_photo_wall_get_items_with_thumbnails()
 {
     $items = wp_photo_wall_get_items();
+    $local_ids = wp_photo_wall_collect_local_ids($items);
+    if (!empty($local_ids) && function_exists('_prime_post_caches')) {
+        _prime_post_caches($local_ids, false, true);
+    }
     foreach ($items as &$item) {
         if ($item['type'] === 'local') {
             $thumb = wp_get_attachment_image_url($item['id'], 'thumbnail');
@@ -91,7 +95,7 @@ function wp_photo_wall_get_items_with_thumbnails()
 }
 
 /** Return visible items in group order. Uncategorized is intentionally hidden. */
-function wp_photo_wall_get_visible_items()
+function wp_photo_wall_get_visible_items($group_filter = '')
 {
     $groups = wp_photo_wall_get_groups();
     $items = wp_photo_wall_get_items($groups);
@@ -110,6 +114,14 @@ function wp_photo_wall_get_visible_items()
     $bing_items = wp_photo_wall_bing_get_items();
     if ($bing_items) {
         $visible = array_merge($visible, $bing_items);
+    }
+
+    $group_filter = trim((string) $group_filter);
+    if ($group_filter !== '') {
+        $visible = array_values(array_filter($visible, function ($item) use ($group_filter) {
+            return (isset($item['group_name']) && $item['group_name'] === $group_filter)
+                || (isset($item['group_id']) && $item['group_id'] === $group_filter);
+        }));
     }
 
     return $visible;

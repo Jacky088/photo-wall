@@ -260,6 +260,7 @@ add_action(WP_PHOTO_WALL_BING_CRON_HOOK, 'wp_photo_wall_bing_cron_run');
  */
 function wp_photo_wall_bing_cron_maybe_schedule()
 {
+    if (!is_admin() && !(function_exists('wp_doing_cron') && wp_doing_cron())) return;
     if (!wp_photo_wall_bing_cron_enabled()) return;
     if (wp_next_scheduled(WP_PHOTO_WALL_BING_CRON_HOOK)) {
         // Scheduled but misaligned (timezone / hour changed) -> realign.
@@ -371,7 +372,8 @@ function wp_photo_wall_bing_normalize_image($raw, $api)
     if ($url === '') return null;
 
     $full = wp_photo_wall_bing_absolute_url($url, $api);
-    if (!$full) return null;
+    $full = $full ? esc_url_raw($full, array('http', 'https')) : '';
+    if (!$full || !wp_http_validate_url($full)) return null;
 
     // Bing sends `url` at 1920x1080 and a resolution-less `urlbase`
     // (/th?id=OHR.Name) that can be turned into any other size.
@@ -384,11 +386,11 @@ function wp_photo_wall_bing_normalize_image($raw, $api)
     $thumb = '';
     $preview = '';
     if ($urlbase !== '') {
-        $thumb = wp_photo_wall_bing_absolute_url($urlbase . '_400x240.jpg', $api);
-        $preview = wp_photo_wall_bing_absolute_url($urlbase . '_800x600.jpg', $api);
+        $thumb = esc_url_raw(wp_photo_wall_bing_absolute_url($urlbase . '_400x240.jpg', $api), array('http', 'https'));
+        $preview = esc_url_raw(wp_photo_wall_bing_absolute_url($urlbase . '_800x600.jpg', $api), array('http', 'https'));
     }
-    if (!$thumb) $thumb = $full;
-    if (!$preview) $preview = $full;
+    if (!$thumb || !wp_http_validate_url($thumb)) $thumb = $full;
+    if (!$preview || !wp_http_validate_url($preview)) $preview = $full;
 
     $copyright = '';
     foreach (array('copyright', 'description', 'desc', 'caption') as $field) {
@@ -469,7 +471,7 @@ function wp_photo_wall_bing_fetch($force = false, $api = null)
         }
     }
 
-    $response = wp_remote_get($api, array(
+    $response = wp_safe_remote_get($api, array(
         'timeout' => 10,
         'redirection' => 3,
         'headers' => array(
@@ -574,6 +576,7 @@ function wp_photo_wall_bing_get_items()
             'url' => $item['full'],
             'thumb' => $item['preview'],
             'title' => $item['title'],
+            'copyright' => $item['copyright'],
             'group_id' => WP_PHOTO_WALL_BING_GROUP_ID,
             'group_name' => $group_name,
         );

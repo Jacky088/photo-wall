@@ -76,7 +76,7 @@ $slide_count = count($saved_slides);
                 <div class="wp-pw-row wp-pw-row-slides-list">
                     <div class="wp-pw-row-label">
                         <span class="wp-pw-label-text">
-                            图片列表 <span class="wp-pw-count-pill" id="wp-pw-slides-count-label">(<?php echo esc_html($slide_count); ?>/<?php echo WP_PHOTO_WALL_SLIDES_MAX; ?>)</span>
+                            图片列表 <span class="wp-pw-count-pill" id="wp-pw-slides-count-label">(<?php echo esc_html($slide_count); ?>/<?php echo esc_html(WP_PHOTO_WALL_SLIDES_MAX); ?>)</span>
                         </span>
                     </div>
                     <div class="wp-pw-row-content wp-pw-row-content-stacked">
@@ -124,7 +124,7 @@ $slide_count = count($saved_slides);
                                 <li class="wp-pw-slide-placeholder" id="wp-pw-slide-placeholder" style="<?php echo $slide_count >= WP_PHOTO_WALL_SLIDES_MAX ? 'display:none;' : ''; ?>">
                                     <div class="wp-pw-placeholder-body">
                                         <div class="wp-pw-placeholder-icon">+</div>
-                                        <div class="wp-pw-placeholder-text">最多可添加 <?php echo WP_PHOTO_WALL_SLIDES_MAX; ?> 张</div>
+                                        <div class="wp-pw-placeholder-text">最多可添加 <?php echo esc_html(WP_PHOTO_WALL_SLIDES_MAX); ?> 张</div>
                                         <div class="wp-pw-placeholder-sub">支持 JPG/PNG/WebP</div>
                                         <div class="wp-pw-placeholder-sub">建议尺寸 1920 &times; 1080</div>
                                     </div>

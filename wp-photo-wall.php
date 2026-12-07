@@ -2,7 +2,7 @@
 /**
  * Plugin Name: 图片墙插件
  * Description: A minimalist, Apple-inspired photo wall plugin with admin management.
- * Version: 3.0.0
+ * Version: 3.0.1
  * Author: 木木
  * Text Domain: wp-photo-wall
  * Requires at least: 6.0
@@ -16,7 +16,7 @@ if (!defined('ABSPATH')) {
 // Define plugin constants
 define('WP_PHOTO_WALL_PATH', plugin_dir_path(__FILE__));
 define('WP_PHOTO_WALL_URL', plugin_dir_url(__FILE__));
-define('WP_PHOTO_WALL_VERSION', '3.0.0');
+define('WP_PHOTO_WALL_VERSION', '3.0.1');
 
 // Load modules
 require_once WP_PHOTO_WALL_PATH . 'includes/i18n.php';
@@ -172,12 +172,25 @@ function wp_photo_wall_render_admin_page()
             $decoded = json_decode($json_data, true);
 
             if (json_last_error() === JSON_ERROR_NONE) {
-                $groups_raw = isset($_POST['photo_wall_groups']) ? json_decode(wp_unslash($_POST['photo_wall_groups']), true) : array();
-                $validated_groups = wp_photo_wall_sanitize_groups($groups_raw);
+                $has_valid_groups = false;
+                if (isset($_POST['photo_wall_groups'])) {
+                    $groups_raw = json_decode(wp_unslash($_POST['photo_wall_groups']), true);
+                    if (json_last_error() === JSON_ERROR_NONE && is_array($groups_raw)) {
+                        $validated_groups = wp_photo_wall_sanitize_groups($groups_raw);
+                        $has_valid_groups = true;
+                    } else {
+                        $validated_groups = wp_photo_wall_get_groups();
+                    }
+                } else {
+                    $validated_groups = wp_photo_wall_get_groups();
+                }
+
                 $validated_data = wp_photo_wall_sanitize_items($decoded, $validated_groups);
 
                 update_option('photo_wall_data', wp_json_encode($validated_data), false);
-                update_option('photo_wall_groups', wp_json_encode($validated_groups), false);
+                if ($has_valid_groups) {
+                    update_option('photo_wall_groups', wp_json_encode($validated_groups), false);
+                }
 
                 // Update legacy ID list
                 $local_ids = wp_photo_wall_collect_local_ids($validated_data);
@@ -197,6 +210,11 @@ function wp_photo_wall_render_admin_page()
                         $download_text = sanitize_text_field(wp_unslash($_POST['wp_photo_wall_download_text']));
                         update_option('wp_photo_wall_download_text', $download_text);
                     }
+
+                    if (isset($_POST['wp_photo_wall_external_thumb_suffix'])) {
+                        $thumb_suffix = wp_html_excerpt(sanitize_text_field(wp_unslash($_POST['wp_photo_wall_external_thumb_suffix'])), 120, '');
+                        update_option('wp_photo_wall_external_thumb_suffix', $thumb_suffix);
+                    }
                 }
 
                 // Save top banner carousel settings + selected slides.
@@ -215,7 +233,7 @@ function wp_photo_wall_render_admin_page()
 
                     if (isset($_POST['photo_wall_slides'])) {
                         $slides_raw = json_decode(wp_unslash($_POST['photo_wall_slides']), true);
-                        if (is_array($slides_raw)) {
+                        if (json_last_error() === JSON_ERROR_NONE && is_array($slides_raw)) {
                             wp_photo_wall_save_slides($slides_raw);
                         }
                     } else {

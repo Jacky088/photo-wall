@@ -29,12 +29,12 @@ function wp_photo_wall_sanitize_slide($slide) {
     }
 
     $type = isset($slide['type']) ? sanitize_key($slide['type']) : '';
-    $url  = isset($slide['url']) ? esc_url_raw(trim($slide['url'])) : '';
+    $url  = isset($slide['url']) ? esc_url_raw(trim($slide['url']), array('http', 'https')) : '';
 
     if (!in_array($type, array('local', 'external'), true)) {
         return null;
     }
-    if (empty($url)) {
+    if (empty($url) || strlen($url) > 2048 || !wp_http_validate_url($url)) {
         return null;
     }
 
@@ -48,8 +48,8 @@ function wp_photo_wall_sanitize_slide($slide) {
     }
 
     // Full-size URL used by the lightbox (defaults to the display url).
-    $full = isset($slide['full']) ? esc_url_raw(trim($slide['full'])) : '';
-    if (empty($full)) {
+    $full = isset($slide['full']) ? esc_url_raw(trim($slide['full']), array('http', 'https')) : '';
+    if (empty($full) || strlen($full) > 2048 || !wp_http_validate_url($full)) {
         $full = $url;
     }
 

@@ -39,7 +39,13 @@ jQuery(document).ready(function ($) {
     }
 
     function escapeHtml(value) {
-        return $('<div>').text(String(value || '')).html();
+        if (value === null || value === undefined) return '';
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     // ==========================================
@@ -593,17 +599,16 @@ jQuery(document).ready(function ($) {
             return;
         }
 
-        // Render photos
-        var layoutClass = viewMode === 'list' ? 'wp-pw-photo-list' : 'wp-pw-photo-grid';
-        var html = '<div class="' + layoutClass + '" id="wp-pw-items-list">';
+        // Render photos in batches to keep large galleries responsive without altering currentData
+        var ADMIN_RENDER_BATCH = 80;
+        var renderedCount = 0;
 
-        filtered.forEach(function (item) {
+        function buildAdminItemHtml(item) {
             var isLocal = item.type === 'local';
             var thumb = item.thumb_url || item.url;
-            var full = item.url;
             var idVal = isLocal ? item.id : 'ext';
 
-            html += '<div class="wp-photo-wall-preview-item" data-type="' + (isLocal ? 'local' : 'external') + '" data-id="' + (isLocal ? item.id : '') + '" data-url="' + escapeHtml(item.url) + '">' +
+            return '<div class="wp-photo-wall-preview-item" data-type="' + (isLocal ? 'local' : 'external') + '" data-id="' + (isLocal ? item.id : '') + '" data-url="' + escapeHtml(item.url) + '">' +
                 '<span class="wp-photo-wall-badge" title="' + (isLocal ? '来自媒体库' : '来自链接') + '">' +
                 '<span class="dashicons ' + (isLocal ? 'dashicons-admin-media' : 'dashicons-admin-links') + '"></span>' +
                 '</span>' +
@@ -611,10 +616,42 @@ jQuery(document).ready(function ($) {
                 '<img src="' + escapeHtml(thumb) + '" alt="" loading="lazy">' +
                 '<button type="button" class="photo-wall-remove" title="从图片墙移除">&times;</button>' +
                 '</div>';
-        });
+        }
 
-        html += '</div>';
-        $galleryContainer.html(html);
+        function renderNextAdminBatch() {
+            var nextSlice = filtered.slice(renderedCount, renderedCount + ADMIN_RENDER_BATCH);
+            if (!nextSlice.length) return;
+            var batchHtml = '';
+            nextSlice.forEach(function (item) {
+                batchHtml += buildAdminItemHtml(item);
+            });
+            $('#wp-pw-items-list').append(batchHtml);
+            renderedCount += nextSlice.length;
+
+            var remaining = filtered.length - renderedCount;
+            var $wrap = $('#wp-pw-admin-load-more-wrap');
+            if (remaining > 0) {
+                if (!$wrap.length) {
+                    $galleryContainer.append('<div id="wp-pw-admin-load-more-wrap" style="text-align:center;padding:16px 0;"><button type="button" class="button wp-pw-btn-outline" id="wp-pw-admin-load-more"></button></div>');
+                    $wrap = $('#wp-pw-admin-load-more-wrap');
+                }
+                $wrap.find('#wp-pw-admin-load-more').text('加载更多图片 (剩余 ' + remaining + ' 张)');
+            } else {
+                $wrap.remove();
+            }
+
+            if ($.fn.sortable && $('#wp-pw-items-list').hasClass('ui-sortable')) {
+                $('#wp-pw-items-list').sortable('refresh');
+            }
+        }
+
+        var layoutClass = viewMode === 'list' ? 'wp-pw-photo-list' : 'wp-pw-photo-grid';
+        $galleryContainer.html('<div class="' + layoutClass + '" id="wp-pw-items-list"></div>');
+        renderNextAdminBatch();
+
+        $galleryContainer.off('click.adminLoadMore').on('click.adminLoadMore', '#wp-pw-admin-load-more', function () {
+            renderNextAdminBatch();
+        });
 
         // Make items sortable
         if ($.fn.sortable) {
@@ -631,7 +668,9 @@ jQuery(document).ready(function ($) {
                     currentData.sort(function (a, b) {
                         var idxA = orderedUrls.indexOf(a.url);
                         var idxB = orderedUrls.indexOf(b.url);
-                        if (idxA === -1 || idxB === -1) return 0;
+                        if (idxA === -1 && idxB === -1) return 0;
+                        if (idxA === -1) return 1;
+                        if (idxB === -1) return -1;
                         return idxA - idxB;
                     });
 

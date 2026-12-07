@@ -360,7 +360,45 @@ html:not(.wp-photo-wall-is-scrolling) .wp-photo-wall-item-inner:hover img {
     width: auto !important;
     height: auto !important;
     max-width: 90vw !important;
-    max-height: 90vh !important;
+    max-height: 84vh !important;
+}
+
+.wp-photo-wall-lightbox-meta {
+    position: absolute;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    z-index: 100002;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: min(88vw, 760px);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 13px;
+    line-height: 1.4;
+    pointer-events: none;
+}
+
+.wp-photo-wall-lightbox-counter {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.wp-photo-wall-lightbox-caption {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wp-photo-wall-lightbox-caption:empty {
+    display: none;
 }
 
 .wp-photo-wall-image-error {

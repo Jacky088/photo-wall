@@ -1,40 +1,17 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
-$all_items = wp_photo_wall_get_visible_items();
+$group_filter = isset($group_filter) ? (string) $group_filter : '';
+$all_items = wp_photo_wall_get_visible_items($group_filter);
 if (!$all_items) return '';
 
 $instance_id = wp_unique_id('wp-photo-wall-');
 $batch = array_slice($all_items, 0, 12);
-$last_gid = null;
-$open = false;
-// Whether this first batch already reaches the Bing wallpaper group.
-$batch_has_bing = false;
 ?>
-<section id="<?php echo esc_attr($instance_id); ?>" class="wp-photo-wall-instance" data-page="1">
+<section id="<?php echo esc_attr($instance_id); ?>" class="wp-photo-wall-instance" data-page="1" data-group="<?php echo esc_attr($group_filter); ?>">
     <?php echo wp_photo_wall_render_slider($instance_id); ?>
     <div class="wp-photo-wall-wrapper">
-    <?php foreach ($batch as $index => $item) :
-        $gid = $item['group_id'];
-        if ($gid === WP_PHOTO_WALL_BING_GROUP_ID) $batch_has_bing = true;
-        if ($gid !== $last_gid) {
-            if ($open) echo '</div></div>';
-            echo '<div class="wp-photo-wall-group-section" data-group-id="' . esc_attr($gid) . '">';
-            echo '<h3 class="wp-photo-wall-group-title">' . esc_html($item['group_name']) . '</h3><div class="wp-photo-wall-group-grid">';
-            $open = true;
-            $last_gid = $gid;
-        }
-        if ($item['type'] === 'local') {
-            $id = absint($item['id']);
-            $full = wp_get_attachment_image_url($id, 'full');
-            $thumb = wp_get_attachment_image_url($id, 'medium_large');
-            if ($full && $thumb) wp_photo_wall_render_image($thumb, $full, $index, $id);
-        } else {
-            $thumb = isset($item['thumb']) && $item['thumb'] ? $item['thumb'] : $item['url'];
-            wp_photo_wall_render_image($thumb, $item['url'], $index, 0);
-        }
-    endforeach;
-    if ($open) echo '</div></div>'; ?>
+    <?php $batch_has_bing = wp_photo_wall_render_items_batch($batch, 0); ?>
     </div>
 
     <?php if (count($all_items) > 12) : ?>
@@ -67,6 +44,10 @@ $batch_has_bing = false;
     <div class="wp-photo-wall-lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer" aria-hidden="true">
         <div class="wp-photo-wall-lightbox-overlay"></div>
         <div class="wp-photo-wall-lightbox-content" aria-live="polite"></div>
+        <div class="wp-photo-wall-lightbox-meta">
+            <span class="wp-photo-wall-lightbox-counter"></span>
+            <span class="wp-photo-wall-lightbox-caption"></span>
+        </div>
         <button type="button" class="wp-photo-wall-prev" aria-label="Previous photo">&lt;</button>
         <button type="button" class="wp-photo-wall-next" aria-label="Next photo">&gt;</button>
         <button type="button" class="wp-photo-wall-close" aria-label="Close">&times;</button>

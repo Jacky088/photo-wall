@@ -14,13 +14,43 @@
         }, 150);
     });
 
+    // CSP-safe image fallback when a remote thumbnail 404s (capture phase: img error does not bubble).
+    document.addEventListener('error', function (event) {
+        var img = event.target;
+        if (!img || img.tagName !== 'IMG') return;
+        var fallback = img.getAttribute('data-fallback-url');
+        if (!fallback) return;
+        img.removeAttribute('data-fallback-url');
+        img.src = fallback;
+    }, true);
+
+    // Single global capture-phase handler for all photo wall instances so we
+    // intercept clicks before third-party lightboxes without duplicating listeners.
+    function handleGlobalTrigger(event) {
+        if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+        var trigger = event.target && event.target.closest ? event.target.closest('.wp-photo-wall-lightbox-trigger') : null;
+        if (!trigger) return;
+        var instanceEl = trigger.closest('.wp-photo-wall-instance');
+        if (!instanceEl) return;
+        var openFn = $(instanceEl).data('wpPhotoWallOpen');
+        if (typeof openFn !== 'function') return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        event.stopPropagation();
+        openFn(parseInt(trigger.getAttribute('data-index'), 10) || 0, trigger);
+    }
+    window.addEventListener('click', handleGlobalTrigger, true);
+    window.addEventListener('keydown', handleGlobalTrigger, true);
+
     $('.wp-photo-wall-instance').each(function () {
         var $instance = $(this);
         var $wrapper = $instance.find('.wp-photo-wall-wrapper');
         var $loader = $instance.find('.wp-photo-wall-loader');
         var $lightbox = $instance.find('.wp-photo-wall-lightbox');
+        var groupFilter = $instance.attr('data-group') || '';
         var page = 1;
         var loading = false;
+        var restDisabled = false;
         var items = [];
         var currentIndex = -1;
         var lastFocus = null;
@@ -29,7 +59,10 @@
         function updateItems() {
             items = [];
             $instance.find('.wp-photo-wall-lightbox-trigger').each(function (index) {
-                items.push($(this).attr('data-full-url'));
+                items.push({
+                    url: $(this).attr('data-full-url'),
+                    caption: $(this).attr('data-caption') || ''
+                });
                 $(this).attr({ role: 'button', tabindex: '0', 'aria-label': 'Open photo ' + (index + 1), 'data-index': index });
             });
         }
@@ -46,8 +79,11 @@
             var groupId = $bingDownload.attr('data-group-id');
             if (!groupId) return;
 
+            var escapedGroupId = (window.CSS && typeof window.CSS.escape === 'function')
+                ? window.CSS.escape(groupId)
+                : groupId.replace(/["\\]/g, '\\$&');
             var $section = $wrapper
-                .find('.wp-photo-wall-group-section[data-group-id="' + groupId + '"]')
+                .find('.wp-photo-wall-group-section[data-group-id="' + escapedGroupId + '"]')
                 .last();
             if (!$section.length) return;
 
@@ -83,27 +119,52 @@
             placeBingDownload();
         }
 
+        function handleBatchResponse(response) {
+            if (response && response.success && response.data && response.data.html) {
+                appendSections(response.data.html);
+                page++;
+            }
+            if (!response || !response.success || !response.data || !response.data.has_more) {
+                if (observer) observer.disconnect();
+                $loader.remove();
+            }
+        }
+
+        function finishLoad() {
+            loading = false;
+            $loader.removeClass('is-loading');
+        }
+
+        function loadMoreViaAjax() {
+            $.post(wp_photo_wall_config.ajax_url, {
+                action: 'wp_photo_wall_load_more',
+                page: page + 1,
+                group: groupFilter,
+                nonce: wp_photo_wall_config.nonce
+            }).done(handleBatchResponse).always(finishLoad);
+        }
+
         function loadMore() {
             if (loading || !$loader.length) return;
             loading = true;
             $loader.addClass('is-loading');
-            $.post(wp_photo_wall_config.ajax_url, {
-                action: 'wp_photo_wall_load_more',
-                page: page + 1,
-                nonce: wp_photo_wall_config.nonce
-            }).done(function (response) {
-                if (response.success && response.data.html) {
-                    appendSections(response.data.html);
-                    page++;
-                }
-                if (!response.success || !response.data || !response.data.has_more) {
-                    if (observer) observer.disconnect();
-                    $loader.remove();
-                }
-            }).always(function () {
-                loading = false;
-                $loader.removeClass('is-loading');
-            });
+
+            if (wp_photo_wall_config.rest_url && !restDisabled) {
+                $.getJSON(wp_photo_wall_config.rest_url, {
+                    page: page + 1,
+                    group: groupFilter
+                }).done(function (response) {
+                    handleBatchResponse(response);
+                    finishLoad();
+                }).fail(function () {
+                    // Fallback to admin-ajax when REST API is blocked by security plugins/rules.
+                    restDisabled = true;
+                    loadMoreViaAjax();
+                });
+                return;
+            }
+
+            loadMoreViaAjax();
         }
 
         if ($loader.length) {
@@ -119,19 +180,38 @@
 
         if (!$lightbox.length) return;
         var $content = $lightbox.find('.wp-photo-wall-lightbox-content');
+        var $counter = $lightbox.find('.wp-photo-wall-lightbox-counter');
+        var $caption = $lightbox.find('.wp-photo-wall-lightbox-caption');
         var activeImage = null;
         var requestSerial = 0;
         var $close = $lightbox.find('.wp-photo-wall-close');
+        var preloadedUrls = {};
+
+        function preloadIndex(idx) {
+            if (items.length <= 1) return;
+            var targetIdx = (idx + items.length) % items.length;
+            var entry = items[targetIdx];
+            if (!entry || !entry.url || preloadedUrls[entry.url]) return;
+            preloadedUrls[entry.url] = true;
+            var pre = new Image();
+            pre.referrerPolicy = 'no-referrer';
+            pre.src = entry.url;
+        }
 
         function show(index) {
             if (!items.length) return;
             currentIndex = (index + items.length) % items.length;
-            var url = items[currentIndex];
+            var entry = items[currentIndex];
+            var url = entry.url;
+            var captionText = entry.caption || '';
             var serial = ++requestSerial;
             var image = new Image();
 
+            $counter.text((currentIndex + 1) + ' / ' + items.length);
+            $caption.text(captionText);
+
             $lightbox.addClass('is-loading');
-            image.alt = '';
+            image.alt = captionText;
             image.decoding = 'async';
             image.loading = 'eager';
             image.referrerPolicy = 'no-referrer';
@@ -144,6 +224,8 @@
                 activeImage = image;
                 $content.empty().append(image);
                 $lightbox.removeClass('is-loading');
+                preloadIndex(currentIndex + 1);
+                preloadIndex(currentIndex - 1);
             };
             image.onerror = function () {
                 if (serial !== requestSerial) return;
@@ -183,23 +265,10 @@
         }
 
         updateItems();
-
-        // Handle trigger clicks in the CAPTURE phase at the WINDOW level. This
-        // is the outermost point possible, so we run before any third-party
-        // lightbox (e.g. the JustNews theme) that registers its listener on
-        // document/body. Stopping propagation guarantees the foreign listener
-        // never receives the event, while we still open our own lightbox.
-        function handleTrigger(event) {
-            if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
-            var trigger = event.target.closest('.wp-photo-wall-lightbox-trigger');
-            if (!trigger || !$instance[0].contains(trigger)) return;
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            event.stopPropagation();
-            open(parseInt(trigger.getAttribute('data-index'), 10) || 0, trigger);
-        }
-        window.addEventListener('click', handleTrigger, true);
-        window.addEventListener('keydown', handleTrigger, true);
+        $instance.data('wpPhotoWallOpen', open);
+        $instance.on('contextmenu', '.wp-photo-wall-lightbox-trigger img, .wp-photo-wall-shield', function (e) {
+            e.preventDefault();
+        });
 
         $lightbox.find('.wp-photo-wall-prev').on('click', function () { show(currentIndex - 1); });
         $lightbox.find('.wp-photo-wall-next').on('click', function () { show(currentIndex + 1); });
